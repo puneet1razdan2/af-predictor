@@ -28,7 +28,7 @@ from huggingface_hub import hf_hub_download
 # ── Config ─────────────────────────────────────────────────────────────────────
 # Set HF_REPO in your Render environment variables.
 # Example: "yourname/af-predictor"
-HF_REPO  = os.environ.get("HF_REPO", "YOUR_HF_USERNAME/af-predictor")
+HF_REPO  = os.environ.get("HF_REPO", "puneet1razdan2/af-predictor")
 HF_TOKEN = os.environ.get("HF_TOKEN", None)   # None = public repo
 
 # ── Download / load model artifacts ───────────────────────────────────────────

@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AF Risk Predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0a0e14;
+    --surface:   #111620;
+    --border:    #1e2738;
+    --accent:    #e8c547;
+    --accent2:   #4fc3f7;
+    --danger:    #ef5350;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --ecg-green: #26a69a;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ECG line background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 39px, #1a2030 39px, #1a2030 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, #1a2030 39px, #1a2030 40px);
+    opacity: 0.4;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  /* Header */
+  header {
+    margin-bottom: 48px;
+    animation: fadeDown 0.6s ease both;
+  }
+
+  .header-eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.1;
+    color: #fff;
+    margin-bottom: 16px;
+  }
+
+  h1 em {
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  .header-sub {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.7;
+    max-width: 520px;
+  }
+
+  /* Layout */
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 24px;
+    align-items: start;
+  }
+
+  @media (max-width: 740px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  /* Card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 28px;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .card + .card { margin-top: 16px; }
+
+  .card-title {
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Form fields */
+  .field-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .field-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+  .field-grid.full  { grid-template-columns: 1fr; }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field label {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .field label span {
+    color: var(--accent);
+    margin-left: 3px;
+  }
+
+  .field label .unit {
+    color: #3a4a5c;
+    font-size: 9px;
+    margin-left: 4px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  input[type="number"], select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    padding: 9px 12px;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.15s;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+  input[type="number"]:focus, select:focus {
+    border-color: var(--accent2);
+  }
+
+  select option { background: var(--surface); }
+
+  /* Toggle buttons for binary fields */
+  .toggle-group {
+    display: flex;
+    gap: 6px;
+  }
+
+  .toggle-group button {
+    flex: 1;
+    padding: 9px 8px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    background: var(--bg);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .toggle-group button.active-yes {
+    background: rgba(38, 166, 154, 0.15);
+    border-color: var(--ecg-green);
+    color: var(--ecg-green);
+  }
+
+  .toggle-group button.active-no {
+    background: rgba(100, 116, 139, 0.1);
+    border-color: #2a3444;
+    color: var(--muted);
+  }
+
+  /* Divider */
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 20px 0;
+  }
+
+  /* Submit button */
+  .btn-predict {
+    width: 100%;
+    padding: 16px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 2px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-predict:hover { background: #f0d060; transform: translateY(-1px); }
+  .btn-predict:active { transform: translateY(0); }
+  .btn-predict:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .btn-predict .spinner {
+    display: none;
+    width: 14px; height: 14px;
+    border: 2px solid rgba(0,0,0,0.3);
+    border-top-color: #000;
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    margin: 0 auto;
+  }
+
+  .btn-predict.loading .btn-text { display: none; }
+  .btn-predict.loading .spinner { display: block; }
+
+  /* Results panel */
+  .results-panel {
+    position: sticky;
+    top: 24px;
+  }
+
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 28px;
+    animation: fadeUp 0.5s ease both;
+    animation-delay: 0.1s;
+  }
+
+  .result-empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 40px 0;
+    font-size: 12px;
+    line-height: 2;
+  }
+
+  .result-empty .icon {
+    font-size: 32px;
+    display: block;
+    margin-bottom: 12px;
+    opacity: 0.3;
+  }
+
+  /* Risk display */
+  .risk-row {
+    margin-bottom: 24px;
+  }
+
+  .risk-label {
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .risk-value {
+    font-family: 'DM Serif Display', serif;
+    font-size: 52px;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .risk-value.low    { color: #66bb6a; }
+  .risk-value.medium { color: var(--accent); }
+  .risk-value.high   { color: #ffa726; }
+  .risk-value.very-high { color: var(--danger); }
+
+  .risk-bar-bg {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 6px;
+  }
+
+  .risk-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .risk-bar-fill.low      { background: #66bb6a; }
+  .risk-bar-fill.medium   { background: var(--accent); }
+  .risk-bar-fill.high     { background: #ffa726; }
+  .risk-bar-fill.very-high{ background: var(--danger); }
+
+  .risk-tier {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .risk-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 20px 0;
+  }
+
+  /* Feature count */
+  .feature-count {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .feature-count strong { color: var(--accent2); }
+
+  /* Warning */
+  .warning-box {
+    background: rgba(239, 83, 80, 0.08);
+    border: 1px solid rgba(239, 83, 80, 0.3);
+    border-radius: 2px;
+    padding: 10px 12px;
+    font-size: 11px;
+    color: #ef9a9a;
+    margin-top: 12px;
+    line-height: 1.6;
+  }
+
+  /* Disclaimer */
+  .disclaimer {
+    margin-top: 16px;
+    padding: 12px;
+    background: rgba(232, 197, 71, 0.05);
+    border-left: 2px solid var(--accent);
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1.7;
+    letter-spacing: 0.02em;
+  }
+
+  /* Error */
+  .error-box {
+    background: rgba(239, 83, 80, 0.08);
+    border: 1px solid rgba(239, 83, 80, 0.3);
+    border-radius: 2px;
+    padding: 16px;
+    font-size: 12px;
+    color: #ef9a9a;
+    line-height: 1.6;
+  }
+
+  /* Animations */
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes resultIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+
+  .result-animate { animation: resultIn 0.4s ease both; }
+
+  /* Section spacing */
+  .section-gap { margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="header-eyebrow">MIMIC-IV · Random Survival Forest · Tier 6</div>
+    <h1>Atrial Fibrillation<br><em>Risk Predictor</em></h1>
+    <p class="header-sub">
+      Enter patient demographics, comorbidities, and ECG parameters to estimate
+      1-year and 5-year incident AF risk. All ECG fields are optional.
+    </p>
+  </header>
+
+  <div class="layout">
+
+    <!-- Left: Input form -->
+    <div class="form-col">
+
+      <!-- Demographics -->
+      <div class="card" style="animation-delay:0.05s">
+        <div class="card-title">Demographics</div>
+        <div class="field-grid three">
+          <div class="field">
+            <label>Age <span>*</span> <span class="unit">years</span></label>
+            <input type="number" id="age" min="18" max="110" placeholder="65">
+          </div>
+          <div class="field">
+            <label>Sex <span>*</span></label>
+            <select id="sex">
+              <option value="">— select —</option>
+              <option value="1">Male</option>
+              <option value="0">Female</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>BMI <span class="unit">kg/m²</span></label>
+            <input type="number" id="bmi" min="10" max="80" step="0.1" placeholder="28.0">
+          </div>
+        </div>
+      </div>
+
+      <!-- Comorbidities -->
+      <div class="card" style="animation-delay:0.1s">
+        <div class="card-title">Comorbidities</div>
+        <div class="field-grid" id="comorbidity-grid"></div>
+      </div>
+
+      <!-- ECG Parameters -->
+      <div class="card" style="animation-delay:0.15s">
+        <div class="card-title">ECG — P-wave Parameters</div>
+        <div class="field-grid">
+          <div class="field">
+            <label>P wave duration <span class="unit">ms</span></label>
+            <input type="number" id="p_wave_duration" step="1" placeholder="120">
+          </div>
+          <div class="field">
+            <label>PR interval <span class="unit">ms</span></label>
+            <input type="number" id="pr_interval" step="1" placeholder="160">
+          </div>
+          <div class="field">
+            <label>PTFV1 <span class="unit">mm·ms</span></label>
+            <input type="number" id="ptfv1" step="1" placeholder="-4000">
+          </div>
+          <div class="field">
+            <label>P wave axis <span class="unit">°</span></label>
+            <input type="number" id="p_wave_axis" step="1" placeholder="45">
+          </div>
+          <div class="field">
+            <label>P voltage lead I <span class="unit">mV</span></label>
+            <input type="number" id="p_voltage_lead1" step="0.01" placeholder="0.10">
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="card-title">ECG — General Parameters</div>
+        <div class="field-grid">
+          <div class="field">
+            <label>Heart rate <span class="unit">bpm</span></label>
+            <input type="number" id="hr" step="1" placeholder="72">
+          </div>
+          <div class="field">
+            <label>QRS duration <span class="unit">ms</span></label>
+            <input type="number" id="qrs_duration" step="1" placeholder="90">
+          </div>
+          <div class="field">
+            <label>QTc <span class="unit">ms</span></label>
+            <input type="number" id="qtc" step="1" placeholder="420">
+          </div>
+          <div class="field">
+            <label>QRS axis <span class="unit">°</span></label>
+            <input type="number" id="qrs_axis" step="1" placeholder="60">
+          </div>
+          <div class="field">
+            <label>T axis <span class="unit">°</span></label>
+            <input type="number" id="t_axis" step="1" placeholder="45">
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-predict" id="predict-btn" onclick="submitPrediction()">
+        <span class="btn-text">Calculate AF Risk</span>
+        <span class="spinner"></span>
+      </button>
+
+    </div>
+
+    <!-- Right: Results -->
+    <div class="results-panel">
+      <div class="result-card" id="result-card">
+        <div class="card-title">Risk Estimate</div>
+        <div id="result-content">
+          <div class="result-empty">
+            <span class="icon">♥</span>
+            Enter patient data<br>and click Calculate
+          </div>
+        </div>
+      </div>
+
+      <div class="disclaimer" style="margin-top:16px">
+        ⚠ For research purposes only. Not validated for clinical decision-making.
+        Trained on MIMIC-IV inpatient cohort. External validity not established.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── Config ─────────────────────────────────────────────────────────────────
+const API_URL = 'http://localhost:8000/predict';
+
+// ── Comorbidity fields ──────────────────────────────────────────────────────
+const COMORBIDITIES = [
+  { id: 'hx_hypertension',  label: 'Hypertension'    },
+  { id: 'hx_diabetes',      label: 'Diabetes'         },
+  { id: 'hx_heart_failure', label: 'Heart failure'    },
+  { id: 'hx_ckd',           label: 'CKD'              },
+  { id: 'hx_copd',          label: 'COPD'             },
+  { id: 'hx_sleep_apnea',   label: 'Sleep apnea'      },
+  { id: 'hx_valvular_hd',   label: 'Valvular HD'      },
+  { id: 'hx_stroke_tia',    label: 'Stroke / TIA'     },
+  { id: 'hx_smoking',       label: 'Smoking (ever)'   },
+  { id: 'hx_cad_mi',        label: 'CAD / MI'         },
+];
+
+const comorbState = {};
+
+function buildComorbidities() {
+  const grid = document.getElementById('comorbidity-grid');
+  COMORBIDITIES.forEach(c => {
+    comorbState[c.id] = null;
+    const field = document.createElement('div');
+    field.className = 'field';
+    field.innerHTML = `
+      <label>${c.label}</label>
+      <div class="toggle-group" id="tg-${c.id}">
+        <button onclick="setComorbidity('${c.id}', 1, this)" data-val="1">Yes</button>
+        <button onclick="setComorbidity('${c.id}', 0, this)" data-val="0">No</button>
+      </div>`;
+    grid.appendChild(field);
+  });
+}
+
+function setComorbidity(id, val, btn) {
+  comorbState[id] = val;
+  const group = document.getElementById(`tg-${id}`);
+  group.querySelectorAll('button').forEach(b => {
+    b.classList.remove('active-yes', 'active-no');
+  });
+  btn.classList.add(val === 1 ? 'active-yes' : 'active-no');
+}
+
+// ── Risk classification ─────────────────────────────────────────────────────
+function riskClass(pct) {
+  if (pct < 5)  return { cls: 'low',       label: 'Low risk'       };
+  if (pct < 15) return { cls: 'medium',    label: 'Moderate risk'  };
+  if (pct < 30) return { cls: 'high',      label: 'High risk'      };
+  return            { cls: 'very-high', label: 'Very high risk' };
+}
+
+// ── Collect form values ─────────────────────────────────────────────────────
+function getVal(id) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  const v = el.value.trim();
+  return v === '' ? null : parseFloat(v);
+}
+
+function collectPayload() {
+  const age = getVal('age');
+  const sex = document.getElementById('sex').value;
+
+  if (!age || sex === '') {
+    alert('Age and Sex are required.');
+    return null;
+  }
+
+  const payload = { age, sex: parseInt(sex) };
+
+  // Optional numeric fields
+  ['bmi','p_wave_duration','pr_interval','ptfv1','p_wave_axis',
+   'p_voltage_lead1','hr','qrs_duration','qtc','qrs_axis','t_axis'
+  ].forEach(id => {
+    const v = getVal(id);
+    if (v !== null) payload[id] = v;
+  });
+
+  // Comorbidities
+  Object.entries(comorbState).forEach(([k, v]) => {
+    if (v !== null) payload[k] = v;
+  });
+
+  return payload;
+}
+
+// ── Submit ──────────────────────────────────────────────────────────────────
+async function submitPrediction() {
+  const payload = collectPayload();
+  if (!payload) return;
+
+  const btn = document.getElementById('predict-btn');
+  btn.disabled = true;
+  btn.classList.add('loading');
+
+  try {
+    const res  = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      showError(`API error ${res.status}: ${JSON.stringify(err.detail)}`);
+      return;
+    }
+
+    const data = await res.json();
+    showResults(data);
+
+  } catch (e) {
+    showError(`Could not reach API at ${API_URL}.<br>Is the server running?`);
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('loading');
+  }
+}
+
+// ── Render results ──────────────────────────────────────────────────────────
+function showResults(data) {
+  const r1 = riskClass(data.risk_1yr_pct);
+  const r5 = riskClass(data.risk_5yr_pct);
+
+  const html = `
+    <div class="result-animate">
+      <div class="risk-row">
+        <div class="risk-label">1-year AF risk</div>
+        <div class="risk-value ${r1.cls}">${data.risk_1yr_pct.toFixed(1)}%</div>
+        <div class="risk-bar-bg">
+          <div class="risk-bar-fill ${r1.cls}" style="width:${Math.min(data.risk_1yr_pct*2.5,100)}%"></div>
+        </div>
+        <div class="risk-tier">${r1.label}</div>
+      </div>
+
+      <div class="risk-divider"></div>
+
+      <div class="risk-row">
+        <div class="risk-label">5-year AF risk</div>
+        <div class="risk-value ${r5.cls}">${data.risk_5yr_pct.toFixed(1)}%</div>
+        <div class="risk-bar-bg">
+          <div class="risk-bar-fill ${r5.cls}" style="width:${Math.min(data.risk_5yr_pct*2,100)}%"></div>
+        </div>
+        <div class="risk-tier">${r5.label}</div>
+      </div>
+
+      <div class="feature-count">
+        <strong>${data.n_features_present}</strong> / ${data.n_features_total} features provided
+      </div>
+
+      ${data.warning ? `<div class="warning-box">⚠ ${data.warning}</div>` : ''}
+    </div>`;
+
+  document.getElementById('result-content').innerHTML = html;
+}
+
+function showError(msg) {
+  document.getElementById('result-content').innerHTML =
+    `<div class="error-box">✕ ${msg}</div>`;
+}
+
+// ── Init ────────────────────────────────────────────────────────────────────
+buildComorbidities();
+</script>
+</body>
+</html>
